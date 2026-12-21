@@ -25,6 +25,7 @@ QDockWidget = qtcompat.QtWidgets.QDockWidget
 QGraphicsOpacityEffect = qtcompat.QtWidgets.QGraphicsOpacityEffect
 QUndoGroup = qtcompat.QtWidgets.QUndoGroup
 QFrame = qtcompat.QtWidgets.QFrame
+QSpinBox = qtcompat.QtWidgets.QSpinBox
 
 SPINNER_SIZE = 16
 SPINNER_INTERVAL_MS = 40      # ~25 fps
@@ -291,6 +292,23 @@ def build_title_bar(docker):
 
     title_layout.addStretch(1)
 
+    # Mirrors Krita's animation timeline controls so they're reachable when
+    # this docker is the visible tab in a nested/tabbed docker group.
+    docker._play_btn = make_tool_button(
+        "animation_play", qtcompat.enum_value(QStyle, "SP_MediaPlay"), "Play / Pause Animation",
+        lambda: toggle_playback(),
+    )
+    docker._play_btn_playing = False
+    title_layout.addWidget(docker._play_btn)
+
+    title_layout.addWidget(QLabel("End:"))
+    docker._clip_end_spin = QSpinBox()
+    docker._clip_end_spin.setRange(0, 99999)
+    docker._clip_end_spin.setToolTip("Animation clip end frame")
+    docker._clip_end_spin.setKeyboardTracking(False)
+    docker._clip_end_spin.valueChanged.connect(lambda value: set_clip_end(docker, value))
+    title_layout.addWidget(docker._clip_end_spin)
+
     # "document-export" is Krita's own export glyph (used for File > Export).
     docker._export_btn = make_tool_button(
         "document-export", qtcompat.enum_value(QStyle, "SP_DialogSaveButton"), "Export Mixdown…", docker.export_mixdown,
@@ -369,3 +387,41 @@ def update_split_btn_enabled(docker):
     enabled = docker.timeline.can_split_selected_clip()
     docker._split_btn.setEnabled(enabled)
     docker._split_btn_opacity.setOpacity(1.0 if enabled else 0.35)
+
+
+def toggle_playback():
+    from krita import Krita
+    action = Krita.instance().action("toggle_playback")
+    if action is not None:
+        action.trigger()
+
+
+def set_clip_end(docker, value):
+    doc = docker.playback.active_document()
+    if doc is not None and doc.fullClipRangeEndTime() != value:
+        doc.setFullClipRangeEndTime(value)
+
+
+def show_clip_end(docker, value):
+    """Reflect the document's clip end in the spin box without echoing it
+    back into the document."""
+    spin = docker._clip_end_spin
+    if spin.value() != value:
+        spin.blockSignals(True)
+        spin.setValue(value)
+        spin.blockSignals(False)
+
+
+def show_playing_state(docker, playing):
+    """Swap the play button between play and stop glyphs to match
+    Krita's playback state (see PlaybackSync.poll)."""
+    playing = bool(playing)
+    if getattr(docker, "_play_btn_playing", None) == playing:
+        return
+    docker._play_btn_playing = playing
+    if playing:
+        docker._play_btn.setIcon(krita_icon("animation_stop", qtcompat.enum_value(QStyle, "SP_MediaStop")))
+        docker._play_btn.setToolTip("Stop Animation")
+    else:
+        docker._play_btn.setIcon(krita_icon("animation_play", qtcompat.enum_value(QStyle, "SP_MediaPlay")))
+        docker._play_btn.setToolTip("Play / Pause Animation")

@@ -49,6 +49,11 @@ class AudioTimelineWidget(ThemeMixin, PaintingMixin, VolumeEditingMixin, Interac
     """
 
     scrubbed = pyqtSignal(int)
+    # Emitted after a mouse-wheel frame step (True = forward), so the
+    # docker can scroll the playhead back into view. Drag scrubs don't
+    # emit it: auto-scrolling under a dragging mouse would move the frame
+    # the mouse maps to.
+    wheelStepped = pyqtSignal(bool)
     contentChanged = pyqtSignal(bool)
     # Emitted the instant a clip/trim/volume drag *starts* -- before any
     # actual mutation, and well before contentChanged fires on release.

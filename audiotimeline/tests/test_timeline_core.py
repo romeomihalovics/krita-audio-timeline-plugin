@@ -240,3 +240,76 @@ def test_paint_event_skips_tracks_scrolled_out_of_view_vertically(timeline):
 
     assert 0 in calls and 1 in calls
     assert 9 not in calls
+
+
+# --------------------------------------------------- wheel steps the playhead
+def _plain_wheel(dy, dx=0):
+    return QWheelEvent(
+        QPointF(0, 0), QPointF(0, 0), QPoint(0, 0), QPoint(dx, dy),
+        qtcompat.NO_BUTTON, qtcompat.NO_MODIFIER, qtcompat.NO_SCROLL_PHASE, False,
+    )
+
+
+def test_wheel_up_steps_playhead_forward_and_scrubs(timeline, qtbot):
+    timeline.set_total_frames(100)
+    timeline.set_current_frame(10)
+    with qtbot.waitSignal(timeline.scrubbed) as scrubbed:
+        timeline.wheelEvent(_plain_wheel(120))
+    assert timeline.current_frame == 11
+    assert scrubbed.args == [11]
+
+
+def test_wheel_down_steps_playhead_backward(timeline):
+    timeline.set_total_frames(100)
+    timeline.set_current_frame(10)
+    timeline.wheelEvent(_plain_wheel(-240))  # two notches at once
+    assert timeline.current_frame == 8
+
+
+def test_wheel_step_clamped_to_range(timeline):
+    timeline.set_total_frames(100)
+    timeline.set_current_frame(0)
+    timeline.wheelEvent(_plain_wheel(-120))
+    assert timeline.current_frame == 0
+    timeline.set_current_frame(100)
+    timeline.wheelEvent(_plain_wheel(120))
+    assert timeline.current_frame == 100
+
+
+def test_wheel_trackpad_deltas_accumulate_to_a_notch(timeline):
+    timeline.set_total_frames(100)
+    timeline.set_current_frame(10)
+    timeline.wheelEvent(_plain_wheel(60))
+    assert timeline.current_frame == 10
+    timeline.wheelEvent(_plain_wheel(60))
+    assert timeline.current_frame == 11
+
+
+def test_wheel_direction_change_drops_partial_notch(timeline):
+    timeline.set_total_frames(100)
+    timeline.set_current_frame(10)
+    timeline.wheelEvent(_plain_wheel(100))
+    timeline.wheelEvent(_plain_wheel(-120))
+    assert timeline.current_frame == 9
+
+
+def test_horizontal_wheel_does_not_step_playhead(timeline):
+    timeline.set_total_frames(100)
+    timeline.set_current_frame(10)
+    timeline.wheelEvent(_plain_wheel(0, dx=120))
+    assert timeline.current_frame == 10
+
+
+def test_wheel_step_emits_wheel_stepped_with_direction(timeline, qtbot):
+    timeline.set_total_frames(100)
+    timeline.set_current_frame(10)
+    with qtbot.waitSignal(timeline.wheelStepped) as stepped:
+        timeline.wheelEvent(_plain_wheel(-120))
+    assert stepped.args == [False]
+
+
+def test_ctrl_wheel_still_zooms_without_stepping(timeline):
+    timeline.set_total_frames(100)
+    timeline.set_current_frame(10)
+    timeline.wheelEvent(_wheel_event(120, ctrl=True))
+    assert timeline.current_frame == 10

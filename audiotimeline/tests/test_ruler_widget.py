@@ -107,3 +107,23 @@ def test_moving_without_press_does_not_scrub(timeline, ruler):
     before = timeline.current_frame
     _move(ruler, QPoint(200, 10))
     assert timeline.current_frame == before
+
+
+def test_ruler_wheel_steps_playhead(qtbot):
+    from PyQt5.QtCore import QPoint, QPointF
+    from PyQt5.QtGui import QWheelEvent
+    from .. import qtcompat
+    from ..ui.ruler_widget import AudioTimelineRulerWidget
+    from ..ui.timeline_widget import AudioTimelineWidget
+
+    timeline = AudioTimelineWidget()
+    qtbot.addWidget(timeline)
+    ruler = AudioTimelineRulerWidget(timeline)
+    qtbot.addWidget(ruler)
+    timeline.set_total_frames(100)
+    timeline.set_current_frame(5)
+    ruler.wheelEvent(QWheelEvent(
+        QPointF(0, 0), QPointF(0, 0), QPoint(0, 0), QPoint(0, 120),
+        qtcompat.NO_BUTTON, qtcompat.NO_MODIFIER, qtcompat.NO_SCROLL_PHASE, False,
+    ))
+    assert timeline.current_frame == 6

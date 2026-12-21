@@ -153,6 +153,50 @@ def test_cancel_inflight_and_drag_settled_discharges_owed_render(qtbot, make_cli
     assert len(doc.audioTracks()) == 1  # the owed render still eventually landed
 
 
+class _DeadDocument(FakeAnnotatedDocument):
+    """Its audio API stands in for libkis segfaulting on a closed document."""
+
+    def setAudioTracks(self, paths):
+        raise AssertionError("touched a closed document's audio API (Krita would crash)")
+
+    audioTracks = setAudioTracks
+
+
+def test_render_finishing_after_document_closed_is_not_applied(qtbot, make_clip):
+    # Issue #12: the render outlives its document; applying it would call
+    # setAudioTracks() on a closed document and crash Krita.
+    docker, controller = make_controller(qtbot)
+    doc = _DeadDocument()
+    docker.playback.document_is_open.return_value = False
+    track = AudioTrack(name="T1")
+    docker.timeline.add_track(track)
+    track.add_clip(make_clip(start_frame=0, duration_sec=0.5, fps=24))
+
+    controller.render_and_apply(doc)  # still open when the render starts
+    _wait_idle(qtbot, controller)     # ...closed by the time it finishes
+
+    docker.playback.document_is_open.assert_called_with(doc)
+    assert docker.busy_history == [True, False]
+
+
+def test_pending_render_for_closed_document_is_dropped(qtbot, make_clip):
+    docker, controller = make_controller(qtbot)
+    open_doc = FakeAnnotatedDocument()
+    closed_doc = _DeadDocument()
+    docker.playback.document_is_open.side_effect = lambda d: d is open_doc
+    track = AudioTrack(name="T1")
+    docker.timeline.add_track(track)
+    track.add_clip(make_clip(start_frame=0, duration_sec=0.5, fps=24))
+
+    controller.render_and_apply(open_doc)
+    controller.render_and_apply(closed_doc)  # queued behind the in-flight render
+    assert controller._pending_doc is closed_doc
+
+    _wait_idle(qtbot, controller)
+    assert controller._pending_doc is None
+    assert controller._thread is None  # no render started for the closed doc
+
+
 def test_drag_settled_is_noop_without_owed_render(qtbot):
     docker, controller = make_controller(qtbot)
     docker.playback.active_document.return_value = None

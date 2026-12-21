@@ -39,6 +39,7 @@ class AudioTimelineDocker(DockWidget):
 
         self.timeline = AudioTimelineWidget()
         self.timeline.scrubbed.connect(lambda frame: self.playback.on_timeline_scrubbed(frame))
+        self.timeline.wheelStepped.connect(lambda forward: self.playback.ensure_playhead_visible(forward))
         # Every track/clip mutation goes through timeline.undo_stack (see
         # commands.py) and reports here via contentChanged, whether it's
         # the original action or an undo/redo of it. The annotation is
