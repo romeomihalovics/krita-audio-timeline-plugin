@@ -138,7 +138,11 @@ class MixdownController:
         # replacement render.
         self._thread = None
         self.docker._set_mixdown_busy(False)
-        self.apply_to_krita(doc, path)
+        # The render ran in the background, so its document may have been
+        # closed in the meantime -- touching a closed document's audio API
+        # crashes Krita (issue #12; see PlaybackSync.document_is_open).
+        if self.docker.playback.document_is_open(doc):
+            self.apply_to_krita(doc, path)
         self.start_pending_if_any()
 
     def _on_failed(self, message):
@@ -220,7 +224,9 @@ class MixdownController:
     def start_pending_if_any(self):
         doc = self._pending_doc
         self._pending_doc = None
-        if doc is not None:
+        # Queued while an earlier render ran -- the document may have been
+        # closed since (see _on_succeeded).
+        if doc is not None and self.docker.playback.document_is_open(doc):
             self.render_and_apply(doc)
 
     def apply_to_krita(self, doc, path):

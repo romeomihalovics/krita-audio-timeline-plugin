@@ -197,3 +197,44 @@ def test_on_timeline_scrubbed_with_no_active_document_is_noop(qtbot):
     docker, playback = make_playback(qtbot)
     playback.active_document = lambda: None
     playback.on_timeline_scrubbed(77)  # must not raise
+
+
+# ---------------------------------------------------------- document_is_open
+def _patch_open_documents(monkeypatch, docs):
+    import krita
+
+    class _Instance:
+        def documents(self):
+            return list(docs)
+
+    monkeypatch.setattr(krita.Krita, "instance", staticmethod(lambda: _Instance()))
+
+
+def test_document_is_open_true_while_listed_by_krita(qtbot, monkeypatch):
+    _docker, playback = make_playback(qtbot)
+    doc = FakeAnnotatedDocument()
+    _patch_open_documents(monkeypatch, [FakeAnnotatedDocument(), doc])
+    assert playback.document_is_open(doc) is True
+
+
+def test_document_is_open_false_once_closed(qtbot, monkeypatch):
+    _docker, playback = make_playback(qtbot)
+    doc = FakeAnnotatedDocument()
+    _patch_open_documents(monkeypatch, [FakeAnnotatedDocument()])
+    assert playback.document_is_open(doc) is False
+
+
+def test_document_is_open_false_for_none(qtbot):
+    _docker, playback = make_playback(qtbot)
+    assert playback.document_is_open(None) is False
+
+
+def test_document_is_open_assumes_open_if_check_fails(qtbot, monkeypatch):
+    import krita
+    _docker, playback = make_playback(qtbot)
+
+    def boom():
+        raise RuntimeError("no Krita")
+
+    monkeypatch.setattr(krita.Krita, "instance", staticmethod(boom))
+    assert playback.document_is_open(FakeAnnotatedDocument()) is True

@@ -22,6 +22,22 @@ class PlaybackSync:
         from krita import Krita
         return Krita.instance().activeDocument()
 
+    def document_is_open(self, doc):
+        """False once `doc` has been closed. A libkis Document wrapper
+        outlives the KisDocument it points to, and several of its methods
+        (setAudioTracks, audioTracks, ...) dereference that pointer without
+        a null check -- calling them on a closed document segfaults Krita
+        (issue #12). Document == compares the underlying KisDocument
+        pointers, so membership in documents() is a safe liveness check.
+        If the check itself fails, assume open (the pre-fix behavior)."""
+        if doc is None:
+            return False
+        try:
+            from krita import Krita
+            return any(doc == open_doc for open_doc in Krita.instance().documents())
+        except Exception:
+            return True
+
     def canvas_changed(self, canvas):
         # Required DockWidget override. Called when the active document/
         # view changes.
