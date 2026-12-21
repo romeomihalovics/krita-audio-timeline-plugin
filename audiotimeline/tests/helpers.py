@@ -68,6 +68,9 @@ class FakeAnnotatedDocument:
     def fullClipRangeEndTime(self):
         return self._frame_count
 
+    def setFullClipRangeEndTime(self, end_time):
+        self._frame_count = end_time
+
     def currentTime(self):
         return self._current_time
 
@@ -126,6 +129,9 @@ class NoAudioApiDocument:
 
     def fullClipRangeEndTime(self):
         return self._frame_count
+
+    def setFullClipRangeEndTime(self, end_time):
+        self._frame_count = end_time
 
     def fileName(self):
         return self._file_name

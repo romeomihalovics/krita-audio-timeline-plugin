@@ -201,3 +201,95 @@ def test_maybe_auto_check_silent_on_network_failure(docker, monkeypatch):
         docker._maybe_auto_check_for_updates()
     mock_dialog_cls.assert_not_called()
     mock_warning.assert_not_called()  # automatic checks fail silently
+
+
+# ---------------------------------------------------------- clip end spin box
+def test_clip_end_spin_box_sets_document_clip_end(docker):
+    doc = FakeAnnotatedDocument(frame_count=240)
+    _set_active_doc(docker, doc)
+    docker._clip_end_spin.setValue(120)
+    assert doc.fullClipRangeEndTime() == 120
+
+
+def test_clip_end_spin_box_with_no_active_document_is_noop(docker):
+    _set_active_doc(docker, None)
+    docker._clip_end_spin.setValue(120)  # must not raise
+
+
+def test_clip_end_spin_box_skips_write_when_value_unchanged(docker):
+    doc = FakeAnnotatedDocument(frame_count=240)
+    doc.setFullClipRangeEndTime = MagicMock()
+    _set_active_doc(docker, doc)
+    docker._clip_end_spin.setValue(240)
+    doc.setFullClipRangeEndTime.assert_not_called()
+
+
+def test_canvas_changed_shows_document_clip_end(docker):
+    doc = FakeAnnotatedDocument(frame_count=300)
+    _set_active_doc(docker, doc)
+    docker.playback.canvas_changed(None)
+    assert docker._clip_end_spin.value() == 300
+
+
+def test_poll_follows_clip_end_edited_in_krita(docker):
+    doc = FakeAnnotatedDocument(frame_count=240)
+    _set_active_doc(docker, doc)
+    docker.playback.canvas_changed(None)
+    doc.setFullClipRangeEndTime(90)  # as if edited on Krita's own timeline
+    docker.playback.poll()
+    assert docker._clip_end_spin.value() == 90
+
+
+def test_showing_clip_end_does_not_write_back_to_document(docker):
+    doc = FakeAnnotatedDocument(frame_count=240)
+    _set_active_doc(docker, doc)
+    docker.playback.canvas_changed(None)
+    doc.setFullClipRangeEndTime = MagicMock()
+    doc._frame_count = 90
+    docker.playback.poll()
+    assert docker._clip_end_spin.value() == 90
+    doc.setFullClipRangeEndTime.assert_not_called()
+
+
+# ------------------------------------------------------- play button state
+class _FakeRegisterReader:
+    def __init__(self):
+        self.playing = False
+
+    def is_playing(self):
+        return self.playing
+
+    def frame(self):
+        return None
+
+    def seek(self, frame):
+        return False
+
+    def invalidate(self):
+        pass
+
+
+def test_play_button_shows_stop_while_krita_is_playing(docker):
+    _set_active_doc(docker, FakeAnnotatedDocument())
+    reader = _FakeRegisterReader()
+    docker.playback.frame_register = reader
+
+    docker.playback.poll()
+    assert docker._play_btn.toolTip() == "Play / Pause Animation"
+
+    reader.playing = True
+    docker.playback.poll()
+    assert docker._play_btn.toolTip() == "Stop Animation"
+
+    reader.playing = False
+    docker.playback.poll()
+    assert docker._play_btn.toolTip() == "Play / Pause Animation"
+
+
+def test_play_button_shows_play_when_playback_state_unknown(docker):
+    _set_active_doc(docker, FakeAnnotatedDocument())
+    reader = _FakeRegisterReader()
+    reader.playing = None  # frame register not found
+    docker.playback.frame_register = reader
+    docker.playback.poll()
+    assert docker._play_btn.toolTip() == "Play / Pause Animation"

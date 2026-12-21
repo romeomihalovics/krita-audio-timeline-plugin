@@ -59,7 +59,7 @@ docker's title bar, just left of the settings cog.
 | **Copy / paste a clip** | Select a clip and press **Ctrl+C** (or right-click it → **Copy Clip**), then **Ctrl+V** (or right-click empty space → **Paste**) — duplicates it (trim, split, volume envelope and all) onto the active track at the playhead, or at the right-clicked position, nudged clear of anything already there, same as importing. Copying a clip clears anything on the system clipboard, since that otherwise takes priority — see below. |
 | **Drag & drop from outside Krita** | **Drag an audio file** from your OS file manager and drop it onto the timeline — imports it at the drop position/track. |
 | **Paste a file from outside Krita** | **Ctrl+V** (or right-click empty space → **Paste**) pastes audio file(s) currently on the system clipboard (e.g. copied in the OS file manager) — this always takes priority over a clip copied inside the timeline, if both are present. |
-| **Scrub** | Click/drag the **ANIMATION TIMELINE's** ruler or lane. Moves the playhead along with Krita's native timeline, while playing the audio. |
+| **Scrub** | Click/drag the ruler or lane, or **scroll** over them to step one frame per notch (like Krita's animation timeline). Moves Krita's playhead along with it, playing the audio (see Known limitations). |
 | **Move a clip** | **Drag** it earlier/later, or onto another track. Clips can't overlap — dropping one onto another nudges it into the nearest free gap. |
 | **Trim a clip** | **Drag its left/right edge** to shorten or lengthen it. |
 | **Split a clip** | Select it, then press **S** (or the scissors button) to cut it in two at the playhead. |
@@ -108,9 +108,11 @@ value:
   playback), the docker mirrors that frame by moving its own playhead
   to match — the actual audio for that frame is already handled by
   Krita itself, playing the mixdown track (see below).
-- If the user drags this docker's own playhead, it calls
-  `Document.setCurrentTime(frame)` directly, so Krita's canvas updates
-  immediately, and the poll loop picks up the same frame right after.
+- If the user drags this docker's own playhead (or wheel-steps it), it
+  sets the frame through Krita's Animation Timeline frame register, so
+  Krita seeks *and* plays that frame's audio — falling back to
+  `Document.setCurrentTime(frame)` if the register can't be found (see
+  Known limitations).
 
 ## How playback audio actually works: mixdown + Krita's native audio track
 
@@ -131,32 +133,28 @@ edit and hearing it reflected during playback.
 
 ## Known limitations
 
-- **Krita's frame stepping matters more than you'd expect.** Krita only
-  actually plays back audio for a frame when it advances through that
-  frame in its own animation timeline — not for arbitrary seeks. That
-  means you'll hear sound scrubbing through frames by:
-  - clicking or scrolling directly **on the frames** in Krita's animation
-    timeline (**not** on its ruler — clicking/dragging the ruler doesn't
-    trigger audio),
-  - the **Left/Right arrow keys** while focus is in the animation
-    timeline docker,
-  - the timeline's **forward/back** step buttons (or whatever keys
-    they're bound to).
-
-  Seeking or scrubbing from *this* docker's own timeline/ruler moves
-  Krita's current frame via `Document.setCurrentTime()`, but that alone
-  does not make Krita play the corresponding audio — you still need to
-  step through frames one of the ways above to actually hear it. This is
-  a limitation of Krita's own audio-for-animation feature, not something
-  this plugin can work around from a Python script.
-- **The playhead doesn't move during playback.** Krita fires no
-  "playback started/stopped" event for plugins to hook into, and
-  `Document.currentTime()` itself stays frozen at the frame playback
-  started from for as long as it's running — it only updates once
-  playback has actually stopped. Since this docker's playhead is driven
-  by polling that same value, it won't visibly advance while Krita is
-  playing; it'll jump to the correct (now-current) frame the moment
-  playback stops.
+- **Audible scrubbing goes through Krita's own timeline docker.**
+  `Document.setCurrentTime()` moves Krita's frame silently — Krita only
+  plays a frame's audio when it seeks with its "push audio" flag, as it
+  does when you click or scroll on the frames of its own animation
+  timeline. As a workaround, scrubbing or wheel-stepping in *this* docker
+  sets the **Animation Timeline** docker's frame register (the `#` field
+  in its title bar), which Krita wires straight to that audio-pushing
+  seek. Like the playback workaround below, this relies on Krita
+  internals: if the Animation Timeline docker isn't available, scrubbing
+  here falls back to `setCurrentTime()` and moves the frame without
+  sound.
+- **The playhead follows playback via Krita's own timeline docker.**
+  Krita fires no "playback started/stopped" event for plugins to hook
+  into, and `Document.currentTime()` stays frozen at the frame playback
+  started from for as long as it's running. As a workaround, while Krita
+  is playing this docker reads the live frame from the **Animation
+  Timeline** docker's frame register (the `#` field in its title bar),
+  which Krita does update every frame. This relies on Krita internals,
+  not a public API: if the Animation Timeline docker isn't available (or
+  a future Krita changes its layout), the playhead falls back to the old
+  behavior — it stays put during playback and jumps to the current frame
+  once playback stops.
 - **Undo/redo is not Krita's own.** Plugins have no access to Krita's
   built-in undo stack, so track/clip edits (add, move, delete, mute,
   rename) are tracked by a separate `QUndoStack` owned entirely by this

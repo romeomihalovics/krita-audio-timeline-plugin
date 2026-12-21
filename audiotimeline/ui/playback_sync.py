@@ -4,6 +4,8 @@ switches (canvas_changed) and continuously during playback (poll, since
 Krita doesn't emit a signal for animation-range edits or per-frame
 playback). Owned by AudioTimelineDocker as `docker.playback`."""
 
+from .frame_register import FrameRegisterReader
+
 
 class PlaybackSync:
     def __init__(self, docker):
@@ -11,6 +13,10 @@ class PlaybackSync:
         self._last_doc_frame = None
         self._last_total_frames = None
         self._last_fps = None
+        # Document.currentTime() is frozen for the whole of a playback run;
+        # Krita's own timeline docker's frame register isn't. See
+        # frame_register.py.
+        self.frame_register = FrameRegisterReader()
 
     def active_document(self):
         from krita import Krita
@@ -20,6 +26,7 @@ class PlaybackSync:
         # Required DockWidget override. Called when the active document/
         # view changes.
         docker = self.docker
+        self.frame_register.invalidate()
         doc = self.active_document()
         if doc is None:
             return
@@ -27,6 +34,7 @@ class PlaybackSync:
         self._last_total_frames = doc.fullClipRangeEndTime()
         docker.timeline.set_fps(self._last_fps)
         docker.timeline.set_total_frames(self._last_total_frames)
+        self._show_clip_end(self._last_total_frames)
         doc_id = docker.state_store.doc_id(doc)
         if doc_id != docker.state_store._loaded_doc_id:
             docker.state_store.sync_active_doc_state()
@@ -39,7 +47,8 @@ class PlaybackSync:
         if doc is None:
             return
 
-        frame = doc.currentTime()
+        self._show_playing_state(self.frame_register.is_playing())
+        frame = self.current_frame(doc)
         frame_changed = frame != self._last_doc_frame
         if frame_changed:
             previous_frame = self._last_doc_frame
@@ -55,6 +64,7 @@ class PlaybackSync:
         if total_frames != self._last_total_frames:
             self._last_total_frames = total_frames
             docker.timeline.set_total_frames(total_frames)
+            self._show_clip_end(total_frames)
             # The mixdown WAV is deliberately rendered out to only the end
             # frame's length (see render_mixdown's total_samples), not the
             # full clip content, to avoid mixing down audio that isn't part
@@ -76,6 +86,27 @@ class PlaybackSync:
         if fps != self._last_fps:
             self._last_fps = fps
             docker.timeline.set_fps(fps)
+
+    def current_frame(self, doc):
+        """The frame Krita is showing. Outside playback that's
+        doc.currentTime(); during playback currentTime() doesn't move, so
+        read the live value off Krita's timeline frame register instead
+        (when it can be found -- otherwise fall back to currentTime())."""
+        if self.frame_register.is_playing():
+            live = self.frame_register.frame()
+            if live is not None:
+                return live
+        return doc.currentTime()
+
+    def _show_playing_state(self, playing):
+        from .docker_ui import show_playing_state
+        if hasattr(self.docker, "_play_btn"):
+            show_playing_state(self.docker, playing)
+
+    def _show_clip_end(self, value):
+        from .docker_ui import show_clip_end
+        if hasattr(self.docker, "_clip_end_spin"):
+            show_clip_end(self.docker, value)
 
     def ensure_playhead_visible(self, moving_forward):
         """Auto-scrolls the docker's QScrollArea horizontally so the
@@ -110,5 +141,9 @@ class PlaybackSync:
     def on_timeline_scrubbed(self, frame):
         doc = self.active_document()
         if doc is not None:
-            doc.setCurrentTime(frame)
+            # Seeking through Krita's frame register plays the frame's
+            # audio (see FrameRegisterReader.seek); setCurrentTime() only
+            # moves the frame silently, so it's just the fallback.
+            if not self.frame_register.seek(frame):
+                doc.setCurrentTime(frame)
             self._last_doc_frame = frame

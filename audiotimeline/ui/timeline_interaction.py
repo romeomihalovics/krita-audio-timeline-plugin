@@ -669,5 +669,32 @@ class InteractionMixin:
             factor = 1.15 if delta > 0 else (1 / 1.15)
             self.px_per_frame = max(0.5, min(40.0, self.px_per_frame * factor))
             self._relayout()
-        else:
+        elif not self.step_frames_from_wheel(event):
             super().wheelEvent(event)
+
+    WHEEL_NOTCH = 120  # angleDelta units per standard mouse-wheel notch
+
+    def step_frames_from_wheel(self, event):
+        """Plain wheel moves the playhead one frame per notch, like Krita's
+        own Animation Timeline (wheel up = forward). Goes through
+        set_current_frame(emit=True) -> scrubbed, the same path as a drag
+        scrub, so Krita seeks (and plays audio) to the new frame. Small
+        trackpad deltas accumulate until they add up to a notch. Returns
+        False for purely horizontal scrolling, which is left to the
+        scroll area."""
+        delta = event.angleDelta().y()
+        if delta == 0:
+            return False
+        accum = getattr(self, "_wheel_accum", 0)
+        if accum and (accum > 0) != (delta > 0):
+            accum = 0  # direction reversed: drop the leftover partial notch
+        accum += delta
+        steps = int(accum / self.WHEEL_NOTCH)
+        self._wheel_accum = accum - steps * self.WHEEL_NOTCH
+        if steps:
+            frame = max(0, min(self.total_frames, self.current_frame + steps))
+            if frame != self.current_frame:
+                self.set_current_frame(frame, emit=True)
+                self.wheelStepped.emit(steps > 0)
+        event.accept()
+        return True

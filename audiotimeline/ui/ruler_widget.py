@@ -114,5 +114,11 @@ class AudioTimelineRulerWidget(QWidget):
         if self._dragging:
             self.timeline.set_current_frame(self.timeline.x_to_frame(qtcompat.event_pos(event).x()), emit=True)
 
+    def wheelEvent(self, event):
+        # Same as over the tracks: wheel steps the playhead (Ctrl+wheel
+        # zoom included), rather than scrolling the ruler's hidden
+        # scrollbar.
+        self.timeline.wheelEvent(event)
+
     def mouseReleaseEvent(self, event):
         self._dragging = False

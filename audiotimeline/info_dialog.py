@@ -29,7 +29,8 @@ FEATURES = [
     ("Paste a file from outside Krita", "Ctrl+V · right-click → Paste", "Pastes whatever audio file(s) "
                              "are on the system clipboard (e.g. copied in the OS file manager) — always "
                              "takes priority over a clip copied inside the timeline."),
-    ("Scrub", "Click/drag the ANIMATION TIMELINE's ruler or lane", "Moves the playhead along with Krita's native timeline, while playing the audio."),
+    ("Scrub", "Click/drag the ruler or lane · scroll", "Moves the playhead along with Krita's native timeline, "
+                             "while playing the audio. Scrolling steps one frame per notch."),
     ("Move a clip", "Drag", "Repositions it earlier/later or onto another track; it snaps into the "
                              "nearest free gap instead of overlapping."),
     ("Trim a clip", "Drag its left/right edge", "Shortens or lengthens the clip from that end."),
